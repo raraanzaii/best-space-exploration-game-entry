@@ -17,16 +17,16 @@ export const EVENT_BEACON = 64;
 
 const STAR_COLOURS = ['#ffd9a0', '#fff3c4', '#ffb36b', '#a8c8ff', '#ff9d7a', '#d7ecff', '#ffe9b8'];
 
-// What a scan can find on each planet kind, as [findKind, weight] pairs. A world's find is
-// dealt once, at generation, and waits under the surface until somebody scans it.
+// What a scan can find on each planet kind, and how likely each find is. A world's find
+// is dealt once, at generation, and waits under the surface until somebody scans it.
 const FIND_TABLE = {
-  verdant: [['flora', 5], ['life', 2], ['ore', 2], ['crystal', 1]],
-  ocean: [['helium', 4], ['life', 2], ['crystal', 2], ['flora', 1]],
-  desert: [['ore', 4], ['artifact', 2], ['crystal', 2], ['empty', 1]],
-  frozen: [['crystal', 4], ['helium', 3], ['ore', 2], ['empty', 1]],
-  volcanic: [['ore', 5], ['helium', 2], ['crystal', 2], ['artifact', 1]],
-  barren: [['ore', 3], ['empty', 3], ['artifact', 1], ['crystal', 1]],
-  gasgiant: [['helium', 6], ['crystal', 1]],
+  verdant: [{ kind: 'flora', weight: 5 }, { kind: 'life', weight: 2 }, { kind: 'ore', weight: 2 }, { kind: 'crystal', weight: 1 }],
+  ocean: [{ kind: 'helium', weight: 4 }, { kind: 'life', weight: 2 }, { kind: 'crystal', weight: 2 }, { kind: 'flora', weight: 1 }],
+  desert: [{ kind: 'ore', weight: 4 }, { kind: 'artifact', weight: 2 }, { kind: 'crystal', weight: 2 }, { kind: 'empty', weight: 1 }],
+  frozen: [{ kind: 'crystal', weight: 4 }, { kind: 'helium', weight: 3 }, { kind: 'ore', weight: 2 }, { kind: 'empty', weight: 1 }],
+  volcanic: [{ kind: 'ore', weight: 5 }, { kind: 'helium', weight: 2 }, { kind: 'crystal', weight: 2 }, { kind: 'artifact', weight: 1 }],
+  barren: [{ kind: 'ore', weight: 3 }, { kind: 'empty', weight: 3 }, { kind: 'artifact', weight: 1 }, { kind: 'crystal', weight: 1 }],
+  gasgiant: [{ kind: 'helium', weight: 6 }, { kind: 'crystal', weight: 1 }],
 };
 
 // How each find reads in the survey log.
@@ -41,43 +41,136 @@ const FIND_TEXT = {
   beacon: (f) => `AN ELDER BEACON, singing still — secured for ${f.credits}¤`,
 };
 
-/** Roll one weighted entry out of a [name, weight] table. */
-function rollWeighted(rng, table) {
-  let totalWeight = 0;
-  for (const entry of table) totalWeight += entry[1];
-  let roll = rng() * totalWeight;
-  for (const entry of table) {
-    roll -= entry[1];
-    if (roll <= 0) return entry[0];
-  }
-  return table[table.length - 1][0];
-}
-
 /** Deal the find a world of the given kind will surrender to a scan. */
 function dealFind(rng, kind) {
-  const findKind = rollWeighted(rng, FIND_TABLE[kind]);
-  const find = { kind: findKind, samples: 0, credits: 0 };
-  switch (findKind) {
-    case 'flora':
-    case 'ore':
-    case 'helium':
-    case 'crystal':
-      find.samples = intRange(rng, 2, 4);
+  const table = FIND_TABLE[kind];
+  const totalWeight = table.reduce((sum, entry) => sum + entry.weight, 0);
+  let remaining = rng() * totalWeight;
+  let dealtKind = table[table.length - 1].kind;
+  for (const entry of table) {
+    remaining -= entry.weight;
+    if (remaining <= 0) {
+      dealtKind = entry.kind;
       break;
-    case 'life':
-      find.samples = 2;
-      find.credits = intRange(rng, 25, 45);
-      break;
-    case 'artifact':
-      find.credits = intRange(rng, 85, 140);
-      break;
-    case 'empty':
-      find.credits = 5;
-      break;
-    default:
-      break;
+    }
+  }
+  const find = { kind: dealtKind, samples: 0, credits: 0 };
+  if (dealtKind === 'flora' || dealtKind === 'ore' || dealtKind === 'helium' || dealtKind === 'crystal') {
+    find.samples = intRange(rng, 2, 4);
+  } else if (dealtKind === 'life') {
+    find.samples = 2;
+    find.credits = intRange(rng, 25, 45);
+  } else if (dealtKind === 'artifact') {
+    find.credits = intRange(rng, 85, 140);
+  } else if (dealtKind === 'empty') {
+    find.credits = 5;
   }
   return find;
+}
+
+/** The twelve systems: Meridian at the chart's centre, eleven more placed clear of it. */
+function layOutSystems(rng) {
+  const usedNames = new Set(['Meridian']);
+  const systems = [{
+    id: 0, name: 'Meridian',
+    x: GALAXY.width / 2, y: GALAXY.height / 2,
+    starRadius: 40, starColour: '#ffe9b8', home: true,
+  }];
+  for (let id = 1; id < 12; id += 1) {
+    let placedX = 0;
+    let placedY = 0;
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      placedX = range(rng, 520, GALAXY.width - 520);
+      placedY = range(rng, 520, GALAXY.height - 520);
+      const clearOfOthers = systems.every((s) => Math.hypot(s.x - placedX, s.y - placedY) > 980);
+      if (clearOfOthers) break;
+    }
+    systems.push({
+      id,
+      name: starName(rng, usedNames),
+      x: placedX,
+      y: placedY,
+      starRadius: range(rng, 26, 44),
+      starColour: pick(rng, STAR_COLOURS),
+      home: false,
+    });
+  }
+  return systems;
+}
+
+/** The worlds: a fixed three around Meridian, two to four around every foreign star. */
+function growWorlds(rng, systems) {
+  const planets = [];
+  const homeKinds = ['verdant', 'ocean', 'barren'];
+  for (const system of systems) {
+    const worldCount = system.home ? 3 : intRange(rng, 2, 4);
+    system.planets = [];
+    for (let index = 0; index < worldCount; index += 1) {
+      const orbitAngle = range(rng, 0, Math.PI * 2);
+      const orbitDist = range(rng, 170, 430);
+      const kind = system.home ? homeKinds[index] : pick(rng, PLANET_KINDS);
+      const world = {
+        id: planets.length,
+        systemId: system.id,
+        name: planetName(system.name, index),
+        kind,
+        x: system.x + Math.cos(orbitAngle) * orbitDist,
+        y: system.y + Math.sin(orbitAngle) * orbitDist,
+        radius: kind === 'gasgiant' ? range(rng, 34, 46) : range(rng, 16, 30),
+        ringed: kind === 'gasgiant' ? chance(rng, 0.6) : chance(rng, 0.12),
+        shade: rng(),
+        scanned: false,
+        harvested: false,
+        isBeacon: false,
+        find: dealFind(rng, kind),
+      };
+      planets.push(world);
+      system.planets.push(world.id);
+    }
+  }
+  return planets;
+}
+
+/**
+ * Three Elder Beacons, in three different foreign systems, and never on a gas giant:
+ * a beacon world must be one a captain can scan and sample.
+ */
+function hideBeacons(rng, systems, planets) {
+  const foreign = systems.filter((s) => !s.home);
+  const shuffled = [...foreign].sort(() => rng() - 0.5);
+  for (const system of shuffled.slice(0, BEACONS_TO_WIN)) {
+    const candidates = planets.filter((p) => p.systemId === system.id && p.kind !== 'gasgiant');
+    if (candidates.length === 0) continue;
+    const beaconWorld = pick(rng, candidates);
+    beaconWorld.isBeacon = true;
+    beaconWorld.find = { kind: 'beacon', samples: 0, credits: ECONOMY.beaconBonus };
+  }
+}
+
+/** The rocks: three loose clusters and a scatter of strays, all drifting slowly. */
+function scatterRocks(rng) {
+  const rocks = [];
+  const makeRock = (x, y) => ({
+    x,
+    y,
+    vx: range(rng, -9, 9),
+    vy: range(rng, -9, 9),
+    radius: range(rng, 8, 22),
+    rot: range(rng, 0, Math.PI * 2),
+    rotSpeed: range(rng, -0.4, 0.4),
+    jag: rng(),
+  });
+  for (let cluster = 0; cluster < 3; cluster += 1) {
+    const centreX = range(rng, 700, GALAXY.width - 700);
+    const centreY = range(rng, 700, GALAXY.height - 700);
+    for (let i = 0; i < 22; i += 1) {
+      rocks.push(makeRock(centreX + range(rng, -260, 260), centreY + range(rng, -200, 200)));
+    }
+  }
+  for (let i = 0; i < 30; i += 1) {
+    rocks.push(makeRock(range(rng, 200, GALAXY.width - 200), range(rng, 200, GALAXY.height - 200)));
+  }
+  return rocks;
 }
 
 export class World {
@@ -115,96 +208,21 @@ export class World {
     this.strandedTimer = 0;
     this.prevInteract = false;
     this.scoopLogged = false;
+    this.helpOpen = false;
     this.addLog('Charter granted by the Survey. Three Elder Beacons are waiting to be found.', 'good');
     this.addLog('Meridian Station buys samples and sells fuel. A gas giant gives its fuel away.', 'dim');
   }
 
   generate(rng) {
-    // The home system sits at the centre of the chart; Meridian Station orbits there.
-    const usedNames = new Set(['Meridian']);
-    const homeSystem = { id: 0, name: 'Meridian', x: GALAXY.width / 2, y: GALAXY.height / 2, starRadius: 40, starColour: '#ffe9b8', home: true };
-    this.systems.push(homeSystem);
-    for (let id = 1; id < 12; id += 1) {
-      let placedX = 0;
-      let placedY = 0;
-      for (let attempt = 0; attempt < 200; attempt += 1) {
-        placedX = range(rng, 520, GALAXY.width - 520);
-        placedY = range(rng, 520, GALAXY.height - 520);
-        const clearOfOthers = this.systems.every((s) => Math.hypot(s.x - placedX, s.y - placedY) > 980);
-        if (clearOfOthers) break;
-      }
-      this.systems.push({
-        id, name: starName(rng, usedNames), x: placedX, y: placedY,
-        starRadius: range(rng, 26, 44), starColour: pick(rng, STAR_COLOURS), home: false,
-      });
-    }
-
-    // Worlds: two to four around every foreign star, a fixed three around Meridian.
-    let nextPlanetId = 0;
-    for (const system of this.systems) {
-      const worldCount = system.home ? 3 : intRange(rng, 2, 4);
-      for (let index = 0; index < worldCount; index += 1) {
-        const orbitAngle = range(rng, 0, Math.PI * 2);
-        const orbitDist = range(rng, 170, 430);
-        const kind = system.home ? ['verdant', 'ocean', 'barren'][index] : pick(rng, PLANET_KINDS);
-        const world = {
-          id: nextPlanetId,
-          systemId: system.id,
-          name: planetName(system.name, index),
-          kind,
-          x: system.x + Math.cos(orbitAngle) * orbitDist,
-          y: system.y + Math.sin(orbitAngle) * orbitDist,
-          radius: kind === 'gasgiant' ? range(rng, 34, 46) : range(rng, 16, 30),
-          ringed: kind === 'gasgiant' ? chance(rng, 0.6) : chance(rng, 0.12),
-          shade: rng(),
-          scanned: false,
-          harvested: false,
-          isBeacon: false,
-          find: dealFind(rng, kind),
-        };
-        nextPlanetId += 1;
-        this.planets.push(world);
-        system.planets = system.planets || [];
-        system.planets.push(world.id);
-      }
-    }
-
-    // Three Elder Beacons, in three different foreign systems, and never on a gas giant:
-    // a beacon world must be one a captain can scan and sample.
-    const foreignSystems = this.systems.filter((s) => !s.home);
-    const shuffled = [...foreignSystems].sort(() => rng() - 0.5);
-    for (const system of shuffled.slice(0, BEACONS_TO_WIN)) {
-      const candidates = this.planets.filter((p) => p.systemId === system.id && p.kind !== 'gasgiant');
-      if (candidates.length === 0) continue;
-      const beaconWorld = pick(rng, candidates);
-      beaconWorld.isBeacon = true;
-      beaconWorld.find = { kind: 'beacon', samples: 0, credits: ECONOMY.beaconBonus };
-    }
-
-    this.station = { x: homeSystem.x + 120, y: homeSystem.y - 150, name: 'Meridian Station' };
-
-    // Asteroid fields: three loose clusters plus strays, all drifting slowly.
-    for (let cluster = 0; cluster < 3; cluster += 1) {
-      const centreX = range(rng, 700, GALAXY.width - 700);
-      const centreY = range(rng, 700, GALAXY.height - 700);
-      for (let i = 0; i < 22; i += 1) {
-        this.asteroids.push(this.makeAsteroid(rng, centreX + range(rng, -260, 260), centreY + range(rng, -200, 200)));
-      }
-    }
-    for (let i = 0; i < 30; i += 1) {
-      this.asteroids.push(this.makeAsteroid(rng, range(rng, 200, GALAXY.width - 200), range(rng, 200, GALAXY.height - 200)));
-    }
-  }
-
-  makeAsteroid(rng, x, y) {
-    return {
-      x, y,
-      vx: range(rng, -9, 9), vy: range(rng, -9, 9),
-      radius: range(rng, 8, 22),
-      rot: range(rng, 0, Math.PI * 2),
-      rotSpeed: range(rng, -0.4, 0.4),
-      jag: rng(),
-    };
+    // Assembly only: the four builders below lay the galaxy out in order — systems,
+    // their worlds, the hidden beacons, the station, the rocks — and the rng stream
+    // runs through them in exactly that order, which is what makes a seed a galaxy.
+    this.systems = layOutSystems(rng);
+    this.planets = growWorlds(rng, this.systems);
+    hideBeacons(rng, this.systems, this.planets);
+    const home = this.systems[0];
+    this.station = { x: home.x + 120, y: home.y - 150, name: 'Meridian Station' };
+    this.asteroids = scatterRocks(rng);
   }
 
   addLog(text, kind = 'info') {

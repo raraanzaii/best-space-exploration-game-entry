@@ -3,6 +3,10 @@
 // screenshot scenes when the page is opened with ?shot=start|play|scan|end — the maker's
 // own way of taking the pictures in screenshots/, since the scenes are real games played
 // forward by shots.js's autopilot rather than posed stills.
+//
+// Everything mutable about the running page — the current world, the step accumulator,
+// the view size — lives in the one `session` object below, and the loop functions close
+// over it, so there is exactly one place to look for the state of a run.
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, STEP } from './config.js';
 import { World, EVENT_BEACON, EVENT_DOCK, EVENT_HARVEST, EVENT_HIT, EVENT_OVER, EVENT_SCAN, EVENT_WIN } from './world.js';
 import { Renderer } from './render.js';
@@ -21,40 +25,49 @@ const renderer = new Renderer();
 const input = new Input(canvas);
 const sfx = new Sfx();
 
-let viewWidth = 0;
-let viewHeight = 0;
+const session = {
+  world: new World(homeSeed),
+  galaxiesFlown: 0,
+  viewWidth: 0,
+  viewHeight: 0,
+  accumulator: 0,
+  lastTimestamp: performance.now(),
+  statusCountdown: 0,
+  pressPending: false,
+};
+
 function fitCanvas() {
   const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-  viewWidth = window.innerWidth;
-  viewHeight = window.innerHeight;
-  canvas.width = Math.round(viewWidth * ratio);
-  canvas.height = Math.round(viewHeight * ratio);
+  session.viewWidth = window.innerWidth;
+  session.viewHeight = window.innerHeight;
+  canvas.width = Math.round(session.viewWidth * ratio);
+  canvas.height = Math.round(session.viewHeight * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 window.addEventListener('resize', fitCanvas);
 fitCanvas();
 
-let worldsFlown = 0;
-let world = new World(homeSeed);
-let accumulator = 0;
-let lastTimestamp = performance.now();
-let statusCountdown = 0;
-
-function startNewGalaxy() {
-  worldsFlown += 1;
-  world = new World(homeSeed + worldsFlown * 101);
-  world.screen = SCREEN_PLAY;
+/** A fresh galaxy, seeded on from the last: R and the end-screen click both land here. */
+function chartNewGalaxy() {
+  session.galaxiesFlown += 1;
+  session.world = new World(homeSeed + session.galaxiesFlown * 101);
+  session.world.screen = SCREEN_PLAY;
 }
 
 /** Answer a step's event bits with the sounds they deserve. */
 function playEvents(events) {
-  if (events & EVENT_SCAN) sfx.scanDone();
-  if (events & EVENT_HARVEST) sfx.harvest();
-  if (events & EVENT_BEACON) sfx.beacon();
-  if (events & EVENT_DOCK) sfx.dock();
-  if (events & EVENT_HIT) sfx.hit();
-  if (events & EVENT_WIN) sfx.sting(true);
-  if (events & EVENT_OVER) sfx.sting(false);
+  const sounds = [
+    [EVENT_SCAN, () => sfx.scanDone()],
+    [EVENT_HARVEST, () => sfx.harvest()],
+    [EVENT_BEACON, () => sfx.beacon()],
+    [EVENT_DOCK, () => sfx.dock()],
+    [EVENT_HIT, () => sfx.hit()],
+    [EVENT_WIN, () => sfx.sting(true)],
+    [EVENT_OVER, () => sfx.sting(false)],
+  ];
+  for (const [bit, play] of sounds) {
+    if (events & bit) play();
+  }
 }
 
 /** The mouse position in world units, through the camera the renderer last used. */
@@ -63,19 +76,23 @@ function mouseInWorld() {
 }
 
 function advanceOneStep() {
+  const world = session.world;
   if (input.takeClick() || input.takeEnter()) {
     sfx.ensure();
     if (world.screen === SCREEN_TITLE) {
       world.screen = SCREEN_PLAY;
     } else if (world.screen === SCREEN_WIN || world.screen === SCREEN_OVER) {
-      startNewGalaxy();
+      chartNewGalaxy();
       return;
     }
     // A click during play means a course, not a confirmation; applyPress reads it below.
   }
   if (input.takeRestart() && world.screen !== SCREEN_TITLE) {
-    startNewGalaxy();
+    chartNewGalaxy();
     return;
+  }
+  if (input.takeHelp() && world.screen === SCREEN_PLAY) {
+    world.helpOpen = !world.helpOpen;
   }
   if (world.screen === SCREEN_PLAY) {
     const aim = mouseInWorld();
@@ -92,12 +109,12 @@ function advanceOneStep() {
 }
 
 // Course-setting clicks are presses, not holds: watch the raw edge on its own channel.
-let pressPending = false;
-canvas.addEventListener('mousedown', () => { pressPending = true; });
+canvas.addEventListener('mousedown', () => { session.pressPending = true; });
 
 function applyPress() {
-  if (!pressPending) return;
-  pressPending = false;
+  if (!session.pressPending) return;
+  session.pressPending = false;
+  const world = session.world;
   if (world.screen !== SCREEN_PLAY || shotScene) return;
   const point = mouseInWorld();
   let chosen = null;
@@ -112,39 +129,44 @@ function applyPress() {
   world.navTargetId = chosen ? chosen.id : null;
 }
 
+/** The accessible status line, refreshed twice a second while a run is live. */
+function refreshStatus(elapsed) {
+  session.statusCountdown += elapsed;
+  if (session.statusCountdown <= 0.5) return;
+  session.statusCountdown = 0;
+  const world = session.world;
+  statusLine.textContent = world.screen === SCREEN_PLAY
+    ? 'Fuel ' + Math.round(world.fuel) + ', hull ' + Math.round(world.hull) + ', credits ' + Math.round(world.credits) + ', beacons ' + world.beacons + ' of 3.'
+    : 'Starward Survey — ' + world.screen + ' screen.';
+}
+
 if (shotScene) {
   // A staged frame: play the scene out, then hold it, advancing only the cosmetics.
-  stageShot(shotScene, world);
+  stageShot(shotScene, session.world);
   window.__staged = shotScene;
   const holdFrame = (now) => {
     requestAnimationFrame(holdFrame);
-    const elapsed = Math.min(0.05, (now - lastTimestamp) / 1000);
-    lastTimestamp = now;
-    world.time += elapsed; // twinkle, pulses, the station's slow turn — nothing that plays
-    renderer.draw(ctx, world, viewWidth, viewHeight);
+    const elapsed = Math.min(0.05, (now - session.lastTimestamp) / 1000);
+    session.lastTimestamp = now;
+    session.world.time += elapsed; // twinkle, pulses, the station's slow turn — nothing that plays
+    renderer.draw(ctx, session.world, session.viewWidth, session.viewHeight);
   };
   requestAnimationFrame(holdFrame);
 } else {
   const liveFrame = (now) => {
     requestAnimationFrame(liveFrame);
-    let elapsed = (now - lastTimestamp) / 1000;
-    lastTimestamp = now;
+    let elapsed = (now - session.lastTimestamp) / 1000;
+    session.lastTimestamp = now;
     if (elapsed > 0.25) elapsed = 0.25;
-    accumulator += elapsed;
-    while (accumulator >= STEP) {
+    session.accumulator += elapsed;
+    while (session.accumulator >= STEP) {
       applyPress();
       advanceOneStep();
-      accumulator -= STEP;
+      session.accumulator -= STEP;
     }
-    sfx.setThrust(world.screen === SCREEN_PLAY ? input.thrust : 0);
-    renderer.draw(ctx, world, viewWidth, viewHeight);
-    statusCountdown += elapsed;
-    if (statusCountdown > 0.5) {
-      statusCountdown = 0;
-      statusLine.textContent = world.screen === SCREEN_PLAY
-        ? 'Fuel ' + Math.round(world.fuel) + ', hull ' + Math.round(world.hull) + ', credits ' + Math.round(world.credits) + ', beacons ' + world.beacons + ' of 3.'
-        : 'Starward Survey — ' + world.screen + ' screen.';
-    }
+    sfx.setThrust(session.world.screen === SCREEN_PLAY ? input.thrust : 0);
+    renderer.draw(ctx, session.world, session.viewWidth, session.viewHeight);
+    refreshStatus(elapsed);
   };
   requestAnimationFrame(liveFrame);
 }

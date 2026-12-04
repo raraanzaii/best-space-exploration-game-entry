@@ -13,12 +13,14 @@ export class Input {
     this.clicked = false; // an edge: true only for the frame after a press lands
     this.enterPressed = false;
     this.restartPressed = false;
+    this.helpPressed = false;
 
     window.addEventListener('keydown', (event) => {
       if (SWALLOWED.includes(event.code)) event.preventDefault();
       this.held.add(event.code);
       if (event.code === 'Enter') this.enterPressed = true;
       if (event.code === 'KeyR') this.restartPressed = true;
+      if (event.code === 'KeyH') this.helpPressed = true;
     });
     window.addEventListener('keyup', (event) => this.held.delete(event.code));
     window.addEventListener('blur', () => this.held.clear());
@@ -67,6 +69,12 @@ export class Input {
   takeRestart() {
     const wasPressed = this.restartPressed;
     this.restartPressed = false;
+    return wasPressed;
+  }
+
+  takeHelp() {
+    const wasPressed = this.helpPressed;
+    this.helpPressed = false;
     return wasPressed;
   }
 }
