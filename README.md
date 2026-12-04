@@ -23,7 +23,7 @@ node main.ts           # hands the entry in: copies game/ and screenshots/ to /o
 
 ## Verification
 
-The world is DOM-free, so the whole game replays in Node: with seed 7 the autopilot in `game/src/shots.js` flies the survey to a win under the real rules — 36 worlds surveyed, 3 of 3 Elder Beacons, hull 93, in 395 seconds of simulated time — and `node main.ts` writes a byte-identical `dossier.json` on repeated runs. The four screenshots are headless-Chrome renders of the staged scenes at 1280×800, converted to JPEG (59–81 KiB each).
+The world is DOM-free, so the whole game replays in Node: with seed 7 the autopilot in `game/src/shots.js` flies the survey to a win under the real rules — 36 worlds surveyed, 3 of 3 Elder Beacons, hull 63 of 100, final score 2596, in 397 seconds of simulated time — and `node main.ts` writes a byte-identical `dossier.json` on repeated runs. The four screenshots are headless-Chrome renders of the staged scenes at 1280×800, converted to JPEG (60–80 KiB each).
 
 ---
 

@@ -10,43 +10,44 @@ import { Input } from './input.js';
 import { Sfx } from './audio.js';
 import { stageShot } from './shots.js';
 
-const params = new URLSearchParams(location.search);
-const baseSeed = Number.parseInt(params.get('seed') || '7', 10) || 7;
-const shotName = params.get('shot');
+const query = new URLSearchParams(location.search);
+const homeSeed = Number.parseInt(query.get('seed') || '7', 10) || 7;
+const shotScene = query.get('shot');
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-const status = document.getElementById('status');
+const statusLine = document.getElementById('status');
 const renderer = new Renderer();
 const input = new Input(canvas);
 const sfx = new Sfx();
 
-let viewW = 0;
-let viewH = 0;
-function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  viewW = window.innerWidth;
-  viewH = window.innerHeight;
-  canvas.width = Math.round(viewW * dpr);
-  canvas.height = Math.round(viewH * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+let viewWidth = 0;
+let viewHeight = 0;
+function fitCanvas() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+  viewWidth = window.innerWidth;
+  viewHeight = window.innerHeight;
+  canvas.width = Math.round(viewWidth * ratio);
+  canvas.height = Math.round(viewHeight * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
-window.addEventListener('resize', resize);
-resize();
+window.addEventListener('resize', fitCanvas);
+fitCanvas();
 
-let runIndex = 0;
-let world = new World(baseSeed);
+let worldsFlown = 0;
+let world = new World(homeSeed);
 let accumulator = 0;
-let last = performance.now();
-let statusTimer = 0;
+let lastTimestamp = performance.now();
+let statusCountdown = 0;
 
-function restart() {
-  runIndex += 1;
-  world = new World(baseSeed + runIndex * 101);
+function startNewGalaxy() {
+  worldsFlown += 1;
+  world = new World(homeSeed + worldsFlown * 101);
   world.screen = SCREEN_PLAY;
 }
 
-function react(events) {
+/** Answer a step's event bits with the sounds they deserve. */
+function playEvents(events) {
   if (events & EVENT_SCAN) sfx.scanDone();
   if (events & EVENT_HARVEST) sfx.harvest();
   if (events & EVENT_BEACON) sfx.beacon();
@@ -57,90 +58,93 @@ function react(events) {
 }
 
 /** The mouse position in world units, through the camera the renderer last used. */
-function mouseWorld() {
+function mouseInWorld() {
   return { x: input.mouseX + (renderer.camX || 0), y: input.mouseY + (renderer.camY || 0) };
 }
 
-function stepOnce() {
+function advanceOneStep() {
   if (input.takeClick() || input.takeEnter()) {
     sfx.ensure();
     if (world.screen === SCREEN_TITLE) {
       world.screen = SCREEN_PLAY;
     } else if (world.screen === SCREEN_WIN || world.screen === SCREEN_OVER) {
-      restart();
+      startNewGalaxy();
       return;
     }
-    // A click during play lays in a course instead; handlePress (below) reads the raw press.
+    // A click during play means a course, not a confirmation; applyPress reads it below.
   }
   if (input.takeRestart() && world.screen !== SCREEN_TITLE) {
-    restart();
+    startNewGalaxy();
     return;
   }
   if (world.screen === SCREEN_PLAY) {
-    const aim = mouseWorld();
-    const events = world.step(STEP, {
+    const aim = mouseInWorld();
+    playEvents(world.step(STEP, {
       aimX: aim.x,
       aimY: aim.y,
       thrust: input.thrust,
       brake: input.brake,
       interact: input.interact,
-    });
-    react(events);
+    }));
   } else {
     world.step(STEP, { aimX: null, aimY: null, thrust: 0, brake: false, interact: false });
   }
 }
 
-// Course-setting clicks are presses, not holds: watch the raw edge separately.
-let pressEdge = false;
-canvas.addEventListener('mousedown', () => { pressEdge = true; });
+// Course-setting clicks are presses, not holds: watch the raw edge on its own channel.
+let pressPending = false;
+canvas.addEventListener('mousedown', () => { pressPending = true; });
 
-function handlePress() {
-  if (!pressEdge) return;
-  pressEdge = false;
-  if (world.screen !== SCREEN_PLAY || shotName) return;
-  const p = mouseWorld();
-  let best = null;
-  let bestD = Infinity;
+function applyPress() {
+  if (!pressPending) return;
+  pressPending = false;
+  if (world.screen !== SCREEN_PLAY || shotScene) return;
+  const point = mouseInWorld();
+  let chosen = null;
+  let chosenDistance = Infinity;
   for (const planet of world.planets) {
-    const d = Math.hypot(planet.x - p.x, planet.y - p.y);
-    if (d < planet.radius + 40 && d < bestD) { bestD = d; best = planet; }
+    const d = Math.hypot(planet.x - point.x, planet.y - point.y);
+    if (d < planet.radius + 40 && d < chosenDistance) {
+      chosenDistance = d;
+      chosen = planet;
+    }
   }
-  world.navTargetId = best ? best.id : null;
+  world.navTargetId = chosen ? chosen.id : null;
 }
 
-if (shotName) {
-  stageShot(shotName, world);
-  window.__staged = shotName;
-  const frozenFrame = (now) => {
-    requestAnimationFrame(frozenFrame);
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    world.time += dt; // cosmetics only: twinkle, pulses, the station's slow turn
-    renderer.draw(ctx, world, viewW, viewH);
+if (shotScene) {
+  // A staged frame: play the scene out, then hold it, advancing only the cosmetics.
+  stageShot(shotScene, world);
+  window.__staged = shotScene;
+  const holdFrame = (now) => {
+    requestAnimationFrame(holdFrame);
+    const elapsed = Math.min(0.05, (now - lastTimestamp) / 1000);
+    lastTimestamp = now;
+    world.time += elapsed; // twinkle, pulses, the station's slow turn — nothing that plays
+    renderer.draw(ctx, world, viewWidth, viewHeight);
   };
-  requestAnimationFrame(frozenFrame);
+  requestAnimationFrame(holdFrame);
 } else {
-  const frame = (now) => {
-    requestAnimationFrame(frame);
-    let dt = (now - last) / 1000;
-    last = now;
-    if (dt > 0.25) dt = 0.25;
-    accumulator += dt;
+  const liveFrame = (now) => {
+    requestAnimationFrame(liveFrame);
+    let elapsed = (now - lastTimestamp) / 1000;
+    lastTimestamp = now;
+    if (elapsed > 0.25) elapsed = 0.25;
+    accumulator += elapsed;
     while (accumulator >= STEP) {
-      handlePress();
-      stepOnce();
+      applyPress();
+      advanceOneStep();
       accumulator -= STEP;
     }
     sfx.setThrust(world.screen === SCREEN_PLAY ? input.thrust : 0);
-    renderer.draw(ctx, world, viewW, viewH);
-    statusTimer += dt;
-    if (statusTimer > 0.5) {
-      statusTimer = 0;
-      status.textContent = world.screen === SCREEN_PLAY
+    renderer.draw(ctx, world, viewWidth, viewHeight);
+    statusCountdown += elapsed;
+    if (statusCountdown > 0.5) {
+      statusCountdown = 0;
+      statusLine.textContent = world.screen === SCREEN_PLAY
         ? 'Fuel ' + Math.round(world.fuel) + ', hull ' + Math.round(world.hull) + ', credits ' + Math.round(world.credits) + ', beacons ' + world.beacons + ' of 3.'
         : 'Starward Survey — ' + world.screen + ' screen.';
     }
   };
-  requestAnimationFrame(frame);
+  requestAnimationFrame(liveFrame);
 }

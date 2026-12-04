@@ -5,58 +5,71 @@
 
 export class Sfx {
   constructor() {
-    this.ctx = null;
-    this.thrustGain = null;
+    this.context = null;
+    this.driveGain = null;
+    this.master = null;
   }
 
+  /** Open the context (first gesture) or wake it (later gestures). Safe to call often. */
   ensure() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.context) {
+      if (this.context.state === 'suspended') this.context.resume();
       return;
     }
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    this.ctx = new AC();
-    const master = this.ctx.createGain();
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
+    const ctx = new AudioCtor();
+    this.context = ctx;
+    const master = ctx.createGain();
     master.gain.value = 0.5;
-    master.connect(this.ctx.destination);
+    master.connect(ctx.destination);
     this.master = master;
-    // The drive: a loop of noise through a low filter, its gain steered by thrust.
-    const len = this.ctx.sampleRate * 1.2;
-    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
-    noise.loop = true;
-    const filter = this.ctx.createBiquadFilter();
+    this.startDriveNoise(ctx, master);
+  }
+
+  // The drive is a loop of noise through a low filter, its gain steered by thrust.
+  startDriveNoise(ctx, master) {
+    const length = Math.floor(ctx.sampleRate * 1.2);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) samples[i] = Math.random() * 2 - 1;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = 320;
-    this.thrustGain = this.ctx.createGain();
-    this.thrustGain.gain.value = 0;
-    noise.connect(filter).connect(this.thrustGain).connect(master);
-    noise.start();
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    source.start();
+    this.driveGain = gain;
   }
 
   setThrust(level) {
-    if (!this.ctx || !this.thrustGain) return;
-    this.thrustGain.gain.setTargetAtTime(level * 0.11, this.ctx.currentTime, 0.08);
+    if (!this.context || !this.driveGain) return;
+    this.driveGain.gain.setTargetAtTime(level * 0.11, this.context.currentTime, 0.08);
   }
 
-  tone(freq, dur, type = 'sine', gain = 0.16, when = 0, slideTo = null) {
-    if (!this.ctx) return;
-    const t0 = this.ctx.currentTime + when;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
+  /** One enveloped tone; `slideTo` bends the pitch across the tone's life when given. */
+  tone(frequency, duration, type = 'sine', gain = 0.16, delay = 0, slideTo = null) {
+    if (!this.context) return;
+    const ctx = this.context;
+    const start = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-    g.gain.setValueAtTime(0, t0);
-    g.gain.linearRampToValueAtTime(gain, t0 + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g).connect(this.master);
-    osc.start(t0);
-    osc.stop(t0 + dur + 0.05);
+    osc.frequency.setValueAtTime(frequency, start);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + duration);
+    env.gain.setValueAtTime(0, start);
+    env.gain.linearRampToValueAtTime(gain, start + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(env);
+    env.connect(this.master);
+    osc.start(start);
+    osc.stop(start + duration + 0.05);
   }
 
   scanDone() {
@@ -70,7 +83,7 @@ export class Sfx {
   }
 
   beacon() {
-    [392, 523, 659, 784].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.13, i * 0.11));
+    [392, 523, 659, 784].forEach((note, i) => this.tone(note, 0.5, 'sine', 0.13, i * 0.11));
   }
 
   dock() {
@@ -83,7 +96,8 @@ export class Sfx {
   }
 
   sting(won) {
-    if (won) [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.6, 'triangle', 0.13, i * 0.13));
-    else [330, 262, 196, 131].forEach((f, i) => this.tone(f, 0.6, 'triangle', 0.12, i * 0.15));
+    const notes = won ? [523, 659, 784, 1046] : [330, 262, 196, 131];
+    const step = won ? 0.13 : 0.15;
+    notes.forEach((note, i) => this.tone(note, 0.6, 'triangle', won ? 0.13 : 0.12, i * step));
   }
 }

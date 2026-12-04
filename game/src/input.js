@@ -2,66 +2,71 @@
 // nothing about the game's rules; it only reports what the player's hands are doing, and
 // turns held keys and one-off presses into the edges the frame loop consumes.
 
+const SWALLOWED = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+
 export class Input {
   constructor(canvas) {
-    this.keys = new Set();
+    this.held = new Set();
     this.mouseX = 0;
     this.mouseY = 0;
     this.mouseDown = false;
     this.clicked = false; // an edge: true only for the frame after a press lands
     this.enterPressed = false;
     this.restartPressed = false;
-    window.addEventListener('keydown', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-      this.keys.add(e.code);
-      if (e.code === 'Enter') this.enterPressed = true;
-      if (e.code === 'KeyR') this.restartPressed = true;
+
+    window.addEventListener('keydown', (event) => {
+      if (SWALLOWED.includes(event.code)) event.preventDefault();
+      this.held.add(event.code);
+      if (event.code === 'Enter') this.enterPressed = true;
+      if (event.code === 'KeyR') this.restartPressed = true;
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
-    canvas.addEventListener('mousemove', (e) => {
-      this.mouseX = e.clientX;
-      this.mouseY = e.clientY;
+    window.addEventListener('keyup', (event) => this.held.delete(event.code));
+    window.addEventListener('blur', () => this.held.clear());
+
+    canvas.addEventListener('mousemove', (event) => {
+      this.mouseX = event.clientX;
+      this.mouseY = event.clientY;
     });
-    canvas.addEventListener('mousedown', (e) => {
+    canvas.addEventListener('mousedown', (event) => {
       this.mouseDown = true;
       this.clicked = true;
-      this.mouseX = e.clientX;
-      this.mouseY = e.clientY;
+      this.mouseX = event.clientX;
+      this.mouseY = event.clientY;
     });
     window.addEventListener('mouseup', () => {
       this.mouseDown = false;
     });
   }
 
+  /** Thrust is a level, not a boolean: 1 while W or Up is held, otherwise 0. */
   get thrust() {
-    return this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0;
+    return this.held.has('KeyW') || this.held.has('ArrowUp') ? 1 : 0;
   }
 
   get brake() {
-    return this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    return this.held.has('KeyS') || this.held.has('ArrowDown');
   }
 
   get interact() {
-    return this.keys.has('KeyE') || this.keys.has('Space');
+    return this.held.has('KeyE') || this.held.has('Space');
   }
 
   /** Read-and-clear the click edge, so a single press is a single command. */
   takeClick() {
-    const was = this.clicked;
+    const wasClicked = this.clicked;
     this.clicked = false;
-    return was;
+    return wasClicked;
   }
 
   takeEnter() {
-    const was = this.enterPressed;
+    const wasPressed = this.enterPressed;
     this.enterPressed = false;
-    return was;
+    return wasPressed;
   }
 
   takeRestart() {
-    const was = this.restartPressed;
+    const wasPressed = this.restartPressed;
     this.restartPressed = false;
-    return was;
+    return wasPressed;
   }
 }
