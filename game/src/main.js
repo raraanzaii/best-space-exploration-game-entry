@@ -1,7 +1,8 @@
-// STARWARD SURVEY — boot and the frame loop. Owns the canvas, turns the player's hands into
-// world input, reacts to world events with sound, and stages the screenshot scenes when the
-// page is opened with ?shot=start|play|scan|end (the maker's own way of taking the pictures
-// in screenshots/: the scenes are real games, played forward by shots.js's autopilot).
+// STARWARD SURVEY — boot and the frame loop. This file owns the canvas, turns the
+// player's hands into world input, answers world events with sound, and stages the
+// screenshot scenes when the page is opened with ?shot=start|play|scan|end — the maker's
+// own way of taking the pictures in screenshots/, since the scenes are real games played
+// forward by shots.js's autopilot rather than posed stills.
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, STEP } from './config.js';
 import { World, EVENT_BEACON, EVENT_DOCK, EVENT_HARVEST, EVENT_HIT, EVENT_OVER, EVENT_SCAN, EVENT_WIN } from './world.js';
 import { Renderer } from './render.js';
@@ -55,7 +56,7 @@ function react(events) {
   if (events & EVENT_OVER) sfx.sting(false);
 }
 
-/** Mouse position in world units, through the camera the renderer last used. */
+/** The mouse position in world units, through the camera the renderer last used. */
 function mouseWorld() {
   return { x: input.mouseX + (renderer.camX || 0), y: input.mouseY + (renderer.camY || 0) };
 }
@@ -69,7 +70,7 @@ function stepOnce() {
       restart();
       return;
     }
-    // A click during play sets the course instead; handlePress (below) reads the raw press.
+    // A click during play lays in a course instead; handlePress (below) reads the raw press.
   }
   if (input.takeRestart() && world.screen !== SCREEN_TITLE) {
     restart();

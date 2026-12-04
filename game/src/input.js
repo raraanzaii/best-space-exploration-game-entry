@@ -1,5 +1,6 @@
-// Keyboard and mouse state, kept as plain data main.js reads each step. Nothing here knows
-// the rules; it only reports what the player's hands are doing.
+// Keyboard and mouse state as plain data that main.js reads once per step. This file knows
+// nothing about the game's rules; it only reports what the player's hands are doing, and
+// turns held keys and one-off presses into the edges the frame loop consumes.
 
 export class Input {
   constructor(canvas) {
@@ -7,7 +8,7 @@ export class Input {
     this.mouseX = 0;
     this.mouseY = 0;
     this.mouseDown = false;
-    this.clicked = false; // an edge: true for the one frame after a press
+    this.clicked = false; // an edge: true only for the frame after a press lands
     this.enterPressed = false;
     this.restartPressed = false;
     window.addEventListener('keydown', (e) => {
@@ -45,7 +46,7 @@ export class Input {
     return this.keys.has('KeyE') || this.keys.has('Space');
   }
 
-  /** Read-and-clear the click edge, so one press is one command. */
+  /** Read-and-clear the click edge, so a single press is a single command. */
   takeClick() {
     const was = this.clicked;
     this.clicked = false;

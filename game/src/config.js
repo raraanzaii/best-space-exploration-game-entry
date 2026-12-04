@@ -1,49 +1,50 @@
-// STARWARD SURVEY — tuning constants. Everything the world, the renderer and the screenshot
-// staging share lives here, so a staged frame and a played frame are built from the same numbers.
+// STARWARD SURVEY — the tuning sheet. Every number the world, the renderer and the
+// screenshot staging agree on lives in this one file, so a staged frame and a frame from
+// real play are built out of the same constants and can never drift apart.
 export const STEP = 1 / 60;
 
-/** The four screens the game can be on; main.js and shots.js agree on these. */
+/** The four screens the game moves between; main.js and shots.js both speak these names. */
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_WIN = 'win';
 export const SCREEN_OVER = 'over';
 
-/** The charted volume: one galaxy map, world units are "kilometres" for flavour text only. */
+/** The charted volume. World units are "kilometres" in the flavour text and nothing else. */
 export const GALAXY = { width: 7200, height: 4800 };
 
 export const SHIP = {
   radius: 11,
-  /** Acceleration while the drive burns, units/s^2. */
+  /** Drive acceleration while the key is held, units/s^2. */
   accel: 300,
-  /** Soft speed cap from drive drag, units/s. */
+  /** Soft ceiling on speed, imposed by drive drag. */
   maxSpeed: 360,
-  /** How fast the nose swings toward the aim point, radians/s. */
+  /** How quickly the nose swings toward the aim point, radians/s. */
   turnRate: 7.5,
-  /** Fuel burned per second at full thrust. */
+  /** Fuel burned per second of full thrust. */
   burnRate: 2.6,
-  /** Top speed at which the survey scanner can hold a lock, units/s. */
+  /** The fastest the ship may move while the survey scanner holds a lock, units/s. */
   scanMaxSpeed: 70,
-  /** Seconds of held lock a scan needs. */
+  /** Seconds of unbroken lock one scan takes. */
   scanSeconds: 2.4,
-  /** Extra reach past a planet's rim where its scan/harvest actions work. */
+  /** Reach beyond a planet's rim inside which its scan and harvest actions work. */
   actionPad: 95,
 };
 
 export const FUEL_MAX = 100;
 export const HULL_MAX = 100;
 
-/** Mission economics: samples sell at the station, fuel is bought there, scooping is free. */
+/** The survey's economics: samples and finds sell, station fuel costs, scooping is free. */
 export const ECONOMY = {
   samplePrice: 14,
-  fuelPrice: 0.35, // credits per unit of fuel while docked
-  scoopRate: 7, // fuel per second skimmed from a gas giant
+  fuelPrice: 0.35, // credits for one unit of fuel, bought docked at the station
+  scoopRate: 7, // units of fuel per second skimmed off a gas giant's upper winds
   beaconBonus: 150,
   discoveryBonus: 25,
 };
 
 export const BEACONS_TO_WIN = 3;
 
-/** Planet kinds: palette + the finds each kind tends to hide (world.js owns the tables). */
+/** The planet kinds a world can be rolled as; world.js owns what each kind tends to hide. */
 export const PLANET_KINDS = ['verdant', 'ocean', 'desert', 'frozen', 'volcanic', 'barren', 'gasgiant'];
 
 export const COLOURS = {

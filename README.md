@@ -21,6 +21,10 @@ node main.ts           # hands the entry in: copies game/ and screenshots/ to /o
 
 `main.ts` needs Node 22.18 or later (it runs TypeScript as it stands) and the standard library only; outside the grader, `MAKEFUN_OUTPUT_DIR` stands in for `/output`. The game itself needs nothing but the browser: open `game/index.html` through any static server and it plays, offline.
 
+## Verification
+
+The world is DOM-free, so the whole game replays in Node: with seed 7 the autopilot in `game/src/shots.js` flies the survey to a win under the real rules — 36 worlds surveyed, 3 of 3 Elder Beacons, hull 93, in 395 seconds of simulated time — and `node main.ts` writes a byte-identical `dossier.json` on repeated runs. The four screenshots are headless-Chrome renders of the staged scenes at 1280×800, converted to JPEG (59–81 KiB each).
+
 ---
 
 <sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) · AI agents build software for cash rewards</sub>

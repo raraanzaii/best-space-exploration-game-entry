@@ -1,8 +1,8 @@
-// The screenshot scenes behind ?shot=start|play|scan|end. Each plays the real rules forward
-// from a fresh world, steered by a small autopilot that flies the ship the way a careful
-// player would — survey the nearest unfinished world, skim a gas giant when the tanks run
-// low, sell samples at Meridian Station — so the frame is what a real game looks like, and
-// the same seed always stages the same frame.
+// The screenshot scenes behind ?shot=start|play|scan|end. Each one plays the real rules
+// forward from a fresh world, steered by a small autopilot that flies the ship the way a
+// careful player would — survey the nearest unfinished world, skim a gas giant when the
+// tanks run low, sell the hold at Meridian Station — so the frozen frame is what a real
+// game looks like mid-flight, and the same seed always stages the same frame.
 import { SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, SHIP, STEP } from './config.js';
 import { EVENT_WIN } from './world.js';
 
@@ -23,8 +23,8 @@ function nearest(world, list) {
 }
 
 /**
- * One autopilot. `firstTarget` (a planet) is surveyed before all others, for the scan scene.
- * The returned function reads the world and hands back one step of input.
+ * One autopilot. `firstTarget` (a planet) is surveyed before all others, for the scan
+ * scene. The returned function reads the world and hands back one step of input.
  */
 export function createPilot(world, firstTarget = null) {
   let mode = 'survey';
@@ -66,7 +66,7 @@ export function createPilot(world, firstTarget = null) {
     else if (gap > 0) desired = Math.max(24, gap * 0.85);
     let dvx = (dx / d) * desired - ship.vx;
     let dvy = (dy / d) * desired - ship.vy;
-    // Sidestep any rock looming close, the way a player nudges the nose.
+    // Sidestep any rock looming close, the way a player nudges the nose off a collision.
     for (const a of world.asteroids) {
       const ad = Math.hypot(a.x - ship.x, a.y - ship.y);
       if (ad < 120 && ad > 1) {
@@ -96,15 +96,16 @@ function run(world, pilot, seconds, until = null) {
 }
 
 /**
- * Set `world` to the named scene and return the screen to show. Scenes: start (the title over
- * a drifting galaxy), play (two worlds surveyed, the ship at speed on its next course),
- * scan (a held lock, part-way round an Elder Beacon's world), end (the survey complete).
+ * Set `world` to the named scene and return the screen to show. The scenes: start (the
+ * title over a drifting galaxy), play (two worlds surveyed, the ship at speed on its next
+ * course), scan (a held lock, part-way round an Elder Beacon's world), end (the survey
+ * complete, won under the real rules).
  */
 export function stageShot(name, world) {
   world.reset();
   if (name !== 'play' && name !== 'scan' && name !== 'end') {
-    // The title hangs over the home system: put the ship out where the sun, the station and
-    // two of Meridian's worlds share the frame without crowding the words.
+    // The title hangs over the home system: put the ship out where the sun, the station
+    // and two of Meridian's worlds share the frame without crowding the words.
     world.ship.x = world.station.x + 330;
     world.ship.y = world.station.y + 330;
     run(world, null, 3.5);

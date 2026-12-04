@@ -1,6 +1,7 @@
-// A tiny WebAudio synth: every sound is an oscillator or filtered noise, made when it is
-// heard — no audio files, nothing to load. The context opens on the first user gesture,
-// as browsers require; before that, every call is a no-op.
+// A tiny WebAudio synth: every sound in the game is an oscillator or a band of filtered
+// noise, made at the moment it is heard — there are no audio files and nothing to load.
+// The context opens on the first user gesture, as browsers require; until then every
+// call is a polite no-op.
 
 export class Sfx {
   constructor() {
@@ -20,7 +21,7 @@ export class Sfx {
     master.gain.value = 0.5;
     master.connect(this.ctx.destination);
     this.master = master;
-    // Looping drive noise, gain driven by the thrust input each frame.
+    // The drive: a loop of noise through a low filter, its gain steered by thrust.
     const len = this.ctx.sampleRate * 1.2;
     const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);

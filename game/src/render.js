@@ -1,5 +1,6 @@
-// STARWARD SURVEY — the renderer. Everything is drawn from world state plus a cosmetic tick,
-// so a staged screenshot frame and a live frame are the same picture. No game rules live here.
+// STARWARD SURVEY — the renderer. Everything on the canvas is drawn from world state plus
+// a cosmetic tick, so a staged screenshot frame and a live frame are the same picture.
+// No game rules live here: this file only looks at the world and paints it.
 import { BEACONS_TO_WIN, COLOURS, ECONOMY, FUEL_MAX, GALAXY, HULL_MAX, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, SHIP } from './config.js';
 import { mulberry32, range } from './random.js';
 
@@ -15,7 +16,7 @@ const KIND_PAINT = {
 
 let backdrop = null;
 
-/** Stars and nebulae for one seed, rebuilt only when the seed changes. */
+/** The starfield and nebulae for one seed, rebuilt only when the seed changes. */
 function ensureBackdrop(seed) {
   if (backdrop && backdrop.seed === seed) return backdrop;
   const rng = mulberry32(seed * 7919 + 13);
@@ -62,7 +63,7 @@ export class Renderer {
     ctx.fillStyle = COLOURS.space;
     ctx.fillRect(0, 0, width, height);
 
-    // Nebulae drift at half parallax; stars at three depths.
+    // Nebulae drift at half parallax; the star layers at three depths behind them.
     for (const n of bd.nebulae) {
       const x = n.x - camX * 0.45;
       const y = n.y - camY * 0.45;
@@ -123,7 +124,7 @@ export class Renderer {
       ctx.fillText(system.name.toUpperCase(), sx, sy - system.starRadius - 12);
     }
 
-    // Nav course line.
+    // The dashed nav course to the world the captain has laid in.
     const nav = world.navTargetId !== null ? world.planetById(world.navTargetId) : null;
     if (nav && world.screen === SCREEN_PLAY) {
       const [x1, y1] = toScreen(ship.x, ship.y);
@@ -174,7 +175,7 @@ export class Renderer {
       ctx.restore();
     }
 
-    // The station.
+    // Meridian Station, turning slowly on its ring.
     {
       const [x, y] = toScreen(world.station.x, world.station.y);
       ctx.save();
@@ -199,7 +200,7 @@ export class Renderer {
       ctx.fillText('MERIDIAN STATION', x, y - 40);
     }
 
-    // Scan link and rings.
+    // The scan link and its progress rings, while a lock is being held.
     const action = world.currentAction();
     if ((action.kind === 'scan' || action.kind === 'harvest') && action.planet) {
       const [x1, y1] = toScreen(ship.x, ship.y);
@@ -237,7 +238,7 @@ export class Renderer {
     if (world.screen === SCREEN_WIN) this.drawEnd(ctx, world, width, height, true);
     if (world.screen === SCREEN_OVER) this.drawEnd(ctx, world, width, height, false);
 
-    // Vignette.
+    // Vignette, to keep the eye in the frame.
     const v = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.42, width / 2, height / 2, Math.max(width, height) * 0.78);
     v.addColorStop(0, 'rgba(0,0,0,0)');
     v.addColorStop(1, 'rgba(0,0,0,0.42)');
@@ -300,7 +301,7 @@ export class Renderer {
       ctx.arc(x, y, p.radius + 8 + Math.sin(world.time * 2.6) * 2, 0, 6.2832);
       ctx.stroke();
     }
-    // Label.
+    // The name plate: the world's name, and under it what the chart knows of it so far.
     ctx.textAlign = 'center';
     ctx.font = 'bold 12px Verdana, sans-serif';
     ctx.fillStyle = p.harvested ? 'rgba(125, 160, 200, 0.85)' : COLOURS.text;
@@ -319,7 +320,7 @@ export class Renderer {
     const speed = world.speed();
     ctx.save();
     ctx.translate(x, y);
-    // Velocity streak: a fading wake opposite the motion, so even a still frame reads as flight.
+    // A fading wake opposite the motion, so even a still frame reads as flight.
     if (speed > 24) {
       const back = Math.atan2(-ship.vy, -ship.vx);
       const len = Math.min(74, speed * 0.24);
@@ -385,7 +386,7 @@ export class Renderer {
   }
 
   drawHud(ctx, world, width, height) {
-    // Top bar.
+    // The top bar: ship's name, the clock, the two gauges, credits, samples, beacons.
     ctx.fillStyle = COLOURS.panel;
     ctx.fillRect(12, 12, 560, 64);
     ctx.strokeStyle = COLOURS.panelEdge;
@@ -422,7 +423,7 @@ export class Renderer {
     ctx.fillStyle = COLOURS.dim;
     ctx.fillText('BEACONS', 556, 56);
 
-    // Survey log, right side.
+    // The survey log down the right side: the running record of what was found.
     const lw = 342;
     const lh = 252;
     const lx = width - lw - 12;
@@ -445,7 +446,7 @@ export class Renderer {
       this.wrapText(ctx, entry.text, lx + 62, y, lw - 74, 12, 2);
     });
 
-    // Minimap, bottom-left.
+    // The galaxy chart, bottom-left: every world, the station, the course, the ship.
     const mw = 196;
     const mh = 132;
     const mx = 12;
@@ -479,7 +480,7 @@ export class Renderer {
     ctx.fillStyle = COLOURS.dim;
     ctx.fillText('GALAXY CHART', mx + 8, my + 13);
 
-    // Context prompt, bottom-centre.
+    // The context prompt along the bottom: what the action key would do right now.
     const action = world.currentAction();
     let prompt = '';
     if (world.nearStation) {
@@ -567,7 +568,7 @@ export class Renderer {
   drawEnd(ctx, world, width, height, won) {
     ctx.fillStyle = 'rgba(3, 6, 14, 0.58)';
     ctx.fillRect(0, 0, width, height);
-    // A quiet backing plate so the reckoning reads cleanly over whatever world it ended on.
+    // A quiet backing plate, so the reckoning reads cleanly over whatever world it ended on.
     ctx.fillStyle = 'rgba(4, 8, 18, 0.55)';
     ctx.fillRect(width / 2 - 235, height * 0.46 - 36, 470, 6 * 27 + 78);
     ctx.strokeStyle = 'rgba(94, 234, 212, 0.3)';

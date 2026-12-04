@@ -1,7 +1,7 @@
-// A tiny static server for game/ (Node 22, standard library only), so Starward Survey can be
-// played and photographed locally without a build step: `node serve.ts` serves game/ on
-// http://localhost:8080. It refuses any path outside game/ and otherwise does nothing clever:
-// a development convenience, not a web server for the internet.
+// A tiny static server for game/ (Node 22, standard library only), so Starward Survey can
+// be played and photographed locally with no build step: `node serve.ts` serves game/ at
+// http://localhost:8080. It refuses any path that climbs out of game/ and otherwise does
+// nothing clever — a development convenience, not a web server for the open internet.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';

@@ -1,7 +1,8 @@
-// STARWARD SURVEY — the world: one seeded galaxy, its systems and planets, the ship, and every
-// rule of the survey (flight, scanning, sampling, scooping, docking, winning, being lost).
-// No DOM and no canvas in here: main.js feeds it input, render.js draws what it holds, and
-// shots.js replays it with an autopilot, so a staged screenshot is the real game, stepped.
+// STARWARD SURVEY — the world itself: one seeded galaxy of systems and planets, the ship,
+// and every rule of the survey (flight, scanning, sampling, scooping, docking, winning,
+// being lost). There is no DOM and no canvas in this file: main.js feeds it input,
+// render.js draws what it holds, and shots.js replays it under an autopilot — so a staged
+// screenshot is the real game, stepped forward, never a mock-up.
 import { BEACONS_TO_WIN, ECONOMY, FUEL_MAX, GALAXY, HULL_MAX, PLANET_KINDS, SCREEN_OVER, SCREEN_PLAY, SCREEN_WIN, SHIP } from './config.js';
 import { chance, intRange, mulberry32, pick, planetName, range, starName } from './random.js';
 
@@ -15,7 +16,7 @@ export const EVENT_BEACON = 64;
 
 const STAR_COLOURS = ['#ffd9a0', '#fff3c4', '#ffb36b', '#a8c8ff', '#ff9d7a', '#d7ecff', '#ffe9b8'];
 
-/** What a scan can find, by planet kind: [findKind, weight]. Finds are dealt at generation. */
+/** What a scan can find on each planet kind: [findKind, weight]. Finds are dealt at generation. */
 const FIND_TABLE = {
   verdant: [['flora', 5], ['life', 2], ['ore', 2], ['crystal', 1]],
   ocean: [['helium', 4], ['life', 2], ['crystal', 2], ['flora', 1]],
@@ -145,7 +146,8 @@ export class World {
         system.planets.push(planet.id);
       }
     }
-    // Three Elder Beacons, in three different foreign systems, never on a gas giant.
+    // Three Elder Beacons, in three different foreign systems, and never on a gas giant:
+    // a beacon world must be one a captain can scan and sample.
     const foreign = this.systems.filter((s) => !s.home);
     const shuffled = [...foreign].sort(() => rng() - 0.5);
     for (const system of shuffled.slice(0, BEACONS_TO_WIN)) {
@@ -224,7 +226,7 @@ export class World {
     this.clock += dt;
     const ship = this.ship;
 
-    // --- flight ---
+    // --- flight: the nose chases the aim, the drive pushes along the nose ---
     if (input.aimX !== null && input.aimX !== undefined) {
       const want = Math.atan2(input.aimY - ship.y, input.aimX - ship.x);
       let diff = want - ship.angle;
@@ -257,7 +259,7 @@ export class World {
     ship.x = Math.max(30, Math.min(GALAXY.width - 30, ship.x));
     ship.y = Math.max(30, Math.min(GALAXY.height - 30, ship.y));
 
-    // --- asteroids ---
+    // --- asteroids: a bounce, a fine of hull plate, and a short mercy window ---
     this.hitCooldown = Math.max(0, this.hitCooldown - dt);
     for (const a of this.asteroids) {
       const d = Math.hypot(a.x - ship.x, a.y - ship.y);
@@ -287,7 +289,7 @@ export class World {
       }
     }
 
-    // --- proximity ---
+    // --- proximity: the nearest world inside the action pad, and the station ---
     this.nearPlanet = null;
     let best = Infinity;
     for (const p of this.planets) {
@@ -302,7 +304,7 @@ export class World {
     const interactEdge = input.interact && !this.prevInteract;
     this.prevInteract = input.interact;
 
-    // --- the station: sell, then refuel while held ---
+    // --- the station: a press sells the hold; holding on buys fuel ---
     if (this.nearStation && interactEdge && this.samples > 0) {
       const sold = this.samples * ECONOMY.samplePrice;
       this.credits += sold;
@@ -321,7 +323,7 @@ export class World {
       }
     }
 
-    // --- gas giant scooping: free fuel for a steady hand ---
+    // --- gas giants: free fuel for a steady hand, skimmed off the upper winds ---
     this.scooping = false;
     const near = this.nearPlanet;
     if (near && near.kind === 'gasgiant' && slow && this.fuel < FUEL_MAX) {
@@ -335,7 +337,7 @@ export class World {
       this.scoopLogged = false;
     }
 
-    // --- scanning and sampling ---
+    // --- scanning, then sampling: both are held locks at a near standstill ---
     if (near && !near.scanned) {
       if (input.interact && slow && this.fuel > 0) {
         this.scanProgress += dt / SHIP.scanSeconds;
@@ -389,7 +391,7 @@ export class World {
       this.harvestProgress = 0;
     }
 
-    // --- stranded ---
+    // --- stranded: dry tanks and no drift left is the end of the charter ---
     if (this.fuel <= 0 && !this.scooping && this.speed() < 5) {
       this.strandedTimer += dt;
       if (this.strandedTimer > 2.5) {

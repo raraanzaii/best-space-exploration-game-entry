@@ -1,5 +1,6 @@
-// Seeded randomness (mulberry32) and the name foundry. One seed makes one galaxy, identically
-// on every machine, which is what lets the screenshot scenes replay exactly.
+// Seeded randomness (mulberry32) plus the name foundry. One seed builds one galaxy,
+// identically on every machine — that is what lets the screenshot scenes and the Node
+// simulation replay a run exactly, frame for frame.
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -31,7 +32,7 @@ export function chance(rng, p) {
 const NAME_HEAD = ['Vey', 'Ost', 'Kel', 'Mir', 'Tha', 'Zor', 'An', 'Bel', 'Cor', 'Dra', 'Es', 'Fal', 'Gor', 'Hal', 'Is', 'Jor', 'Kas', 'Lyr', 'Mor', 'Nym', 'Or', 'Pel', 'Quel', 'Ryn', 'Sel', 'Tor', 'Ul', 'Ves', 'Wyn', 'Xan', 'Yor', 'Zel'];
 const NAME_TAIL = ['ara', 'ion', 'essa', 'une', 'ath', 'ore', 'is', 'ane', 'ora', 'um', 'ek', 'ira', 'os', 'une', 'ax', 'eth', 'ia', 'on', 'ur', 'ys'];
 
-/** A fresh star name like "Veyara" or "Kellion", never repeated within one galaxy. */
+/** A fresh star name in the "Veyara" / "Kellion" shape, never repeated within one galaxy. */
 export function starName(rng, used) {
   for (let tries = 0; tries < 60; tries += 1) {
     const name = pick(rng, NAME_HEAD) + pick(rng, NAME_TAIL);
@@ -40,6 +41,7 @@ export function starName(rng, used) {
       return name;
     }
   }
+  // Sixty collisions is beyond unlikely; a suffix settles it rather than looping forever.
   const name = pick(rng, NAME_HEAD) + pick(rng, NAME_TAIL) + ' ' + pick(rng, ['Major', 'Minor', 'Prime']);
   used.add(name);
   return name;
